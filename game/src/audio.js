@@ -92,6 +92,28 @@ export function createAudio() {
       tone(130, 0.28, 'sawtooth', 0.3, 55);
       noise(0.18, 0.25, 700);
     },
+    /** A rising arpeggio when the market star is caught. */
+    star() {
+      if (!ensure()) return;
+      [1046.5, 1318.5, 1567.98, 2093].forEach((f, i) => window.setTimeout(() => tone(f, 0.18, 'sine', 0.18), i * 60));
+    },
+    /** A soft chime when the pelita hangs its shield on the lantern. */
+    shield() {
+      if (!ensure()) return;
+      tone(880, 0.2, 'triangle', 0.18);
+      window.setTimeout(() => tone(1174.66, 0.3, 'triangle', 0.16), 90);
+    },
+    /** A dull thud when the shield takes a bat instead of a life. */
+    shieldBreak() {
+      if (!ensure()) return;
+      tone(220, 0.2, 'square', 0.16, 110);
+      noise(0.14, 0.2, 1200);
+    },
+    /** A soft whoosh when the market wind starts blowing. */
+    wind() {
+      if (!ensure()) return;
+      noise(0.7, 0.07, 900);
+    },
     dash() {
       if (!ensure()) return;
       noise(0.12, 0.12, 2400);

@@ -77,7 +77,17 @@ export function stageShot(name, world) {
     return { screen: SCREEN_OVER, best: world.state.score };
   }
   const limit = name === 'play' ? PLAY_SECONDS : COVER_SECONDS;
+  // Three seconds before the frame, drop a market star and a pelita right above the
+  // lantern, so the cover shows the magnet and the shield the player actually earns.
+  const stageAt = Math.floor((limit - 3) / STEP);
   for (let i = 0; i < limit / STEP; i += 1) {
+    if (i === stageAt) {
+      const centre = world.state.player.x + world.state.player.width / 2;
+      // Far apart and at different heights, so the two catches land a second apart
+      // and their popups never stack on one another in the frame.
+      world.spawnStarAt(Math.max(60, centre - 150), 380);
+      world.spawnPelitaAt(Math.min(FIELD.width - 60, centre + 150), 480);
+    }
     if (world.step(STEP, autopilot(world.state, HORIZON_PLAY), null, false) & EVENT_OVER) break;
   }
   return { screen: SCREEN_PLAY, best: world.state.score };

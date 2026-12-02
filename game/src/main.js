@@ -7,7 +7,7 @@
 // for a screenshot.
 import { BEST_KEY, LIVES, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_WAVE } from './world.js';
+import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_SHIELD, EVENT_SHIELD_BREAK, EVENT_STAR, EVENT_SWARM, EVENT_WAVE, EVENT_WIND } from './world.js';
 import { createAudio } from './audio.js';
 import { ACTION_CONFIRM, ACTION_DASH, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -45,6 +45,12 @@ function saveBest(value) {
 
 function runShot(name) {
   const scene = stageShot(name, world);
+  // Exposed for the headless shot check, like the live handle in runGame().
+  window.__kunang = {
+    get state() { return world.state; },
+    get screen() { return scene.screen; },
+    start() {},
+  };
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.best);
@@ -127,6 +133,25 @@ function runGame() {
         if (events & EVENT_HIT) {
           audio.bat();
           announce(`${world.state.lastCause} Sisa ${world.state.lives} lampion.`);
+        }
+        if (events & EVENT_SHIELD_BREAK) {
+          audio.shieldBreak();
+          announce('Perisai pelita menahan kelelawar!');
+        }
+        if (events & EVENT_STAR) {
+          audio.star();
+          announce('Bintang Pasar! Magnet 6 detik.');
+        }
+        if (events & EVENT_SHIELD) {
+          audio.shield();
+          announce('Pelita! Perisai menahan satu kelelawar.');
+        }
+        if (events & EVENT_WIND) {
+          audio.wind();
+          announce('Angin pasar bertiup!');
+        }
+        if (events & EVENT_SWARM) {
+          announce(`Ronde ${world.state.wave}. Kawanan kelelawar!`);
         }
         if (events & EVENT_WAVE) {
           audio.wave();

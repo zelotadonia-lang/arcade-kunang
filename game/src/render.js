@@ -1,9 +1,9 @@
 // Everything the eye sees: the night market, the lantern, the falling things, the HUD and
 // the title / pause / game-over screens. One idea rules it: warm light against a dark night —
 // everything glowing is good, everything dark with red eyes is danger.
-import { FIELD, PALETTE, FONT, PLAYER } from './config.js';
+import { FIELD, PALETTE, FONT, PLAYER, STAR } from './config.js';
 import { createRandom } from './random.js';
-import { KIND_BAT, KIND_GOLD } from './world.js';
+import { KIND_BAT, KIND_GOLD, KIND_PELITA, KIND_STAR } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -175,6 +175,57 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
+  function drawStar(item, time) {
+    const pulse = 0.8 + 0.2 * Math.sin(time * 5 + item.phase);
+    const r = item.radius * 2.1 * pulse;
+    const glow = ctx.createRadialGradient(item.x, item.y, 1, item.x, item.y, r * 2.4);
+    glow.addColorStop(0, 'rgba(255, 217, 77, 0.85)');
+    glow.addColorStop(1, 'rgba(255, 217, 77, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(item.x - r * 2.4, item.y - r * 2.4, r * 4.8, r * 4.8);
+    // Eight-point star: the market's own prize, impossible to mistake for a firefly.
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (i * Math.PI) / 8 - Math.PI / 2;
+      const rad = i % 2 === 0 ? r : r * 0.42;
+      const px = item.x + Math.cos(angle) * rad;
+      const py = item.y + Math.sin(angle) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff6cf';
+    ctx.beginPath();
+    ctx.arc(item.x, item.y, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawPelita(item, time) {
+    const flicker = 0.85 + 0.15 * Math.sin(time * 8 + item.phase);
+    const glow = ctx.createRadialGradient(item.x, item.y, 1, item.x, item.y, 52 * flicker);
+    glow.addColorStop(0, 'rgba(122, 224, 195, 0.55)');
+    glow.addColorStop(1, 'rgba(122, 224, 195, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(item.x - 52, item.y - 52, 104, 104);
+    // A small oil lamp: teal glass body, brass cap, green flame.
+    ctx.fillStyle = '#2f8f7a';
+    ctx.beginPath();
+    ctx.ellipse(item.x, item.y + 4, 13, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7ae0c3';
+    ctx.beginPath();
+    ctx.ellipse(item.x, item.y + 4, 8, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8a33d';
+    ctx.fillRect(item.x - 4, item.y - 12, 8, 6);
+    ctx.fillStyle = '#eaffd0';
+    ctx.beginPath();
+    ctx.ellipse(item.x, item.y - 14, 3.4, 6 * flicker, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawBat(item, time) {
     const flap = Math.sin(item.flap);
     ctx.fillStyle = PALETTE.batWing;
@@ -264,6 +315,45 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawParticles(state) {
+    for (const particle of state.particles) {
+      ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+      ctx.fillStyle = particle.color;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const ring of state.rings) {
+      const frac = 1 - ring.life / ring.maxLife;
+      ctx.globalAlpha = Math.max(0, ring.life / ring.maxLife);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, 12 + frac * 70, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawWind(state, time) {
+    const wind = state.wind;
+    if (wind.time <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#cfe8ff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 14; i += 1) {
+      const y = 120 + ((i * 47 + Math.floor(time * 340)) % 480);
+      const x = ((i * 173 + time * 420 * wind.dir) % 1400 + 1400) % 1400 - 60;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 46 * wind.dir, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawHud(state, best) {
     // Top bar: wave left, score centre, lives right.
     ctx.textAlign = 'left';
@@ -308,6 +398,37 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 14px ${FONT}`;
     ctx.fillText(`TERBAIK ${Math.max(best, state.score)}`, FIELD.width - 28, 84);
+    // Shield: a lit pelita beside the lives while it lasts.
+    if (state.shield > 0) {
+      ctx.fillStyle = '#7ae0c3';
+      ctx.font = `800 14px ${FONT}`;
+      ctx.fillText('PERISAI', FIELD.width - 28, 108);
+      ctx.beginPath();
+      ctx.ellipse(FIELD.width - 96, 104, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Wind, while a gust runs: an arrow under the score, so the push is never a surprise.
+    if (state.wind.time > 0) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cfe8ff';
+      ctx.font = `800 18px ${FONT}`;
+      const arrows = state.wind.dir > 0 ? 'ANGIN  → → →' : '← ← ←  ANGIN';
+      ctx.fillText(arrows, FIELD.width / 2, 104);
+    }
+    // Magnet bar, bottom left: the seconds it has left, draining as it runs.
+    if (state.magnet > 0) {
+      const frac = Math.max(0, Math.min(1, state.magnet / STAR.magnetSeconds));
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd94d';
+      ctx.font = `800 13px ${FONT}`;
+      ctx.fillText(`MAGNET ${state.magnet.toFixed(1)} dtk`, 28, FIELD.height - 24);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      roundRect(28, FIELD.height - 16, 120, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      roundRect(28, FIELD.height - 16, 120 * frac, 6, 3);
+      ctx.fill();
+    }
     // Dash cooldown pill, bottom right.
     const player = state.player;
     const ready = player.dashCooldown <= 0;
@@ -362,9 +483,12 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = `600 21px ${FONT}`;
     ctx.fillText('Tangkap kunang, hindari kelelawar — tangkapan berani dekat kelelawar = x3', FIELD.width / 2, 396);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.font = `600 19px ${FONT}`;
+    ctx.fillText('Bintang Pasar = magnet 6 detik  •  Pelita = perisai  •  tangkap rendah dekat tanah = x2', FIELD.width / 2, 428);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 18px ${FONT}`;
-    ctx.fillText('← → atau mouse: gerak   •   SPASI: dash   •   P: jeda   •   M: suara', FIELD.width / 2, 430);
+    ctx.fillText('← → atau mouse: gerak   •   SPASI: dash   •   P: jeda   •   M: suara', FIELD.width / 2, 460);
     const blink = 0.65 + 0.35 * Math.sin(state.time * 4);
     ctx.globalAlpha = blink;
     ctx.fillStyle = '#ffd94d';
@@ -416,7 +540,7 @@ export function createRenderer(canvas) {
     ctx.fillText(String(state.score).padStart(6, '0'), FIELD.width / 2, py + 192);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 19px ${FONT}`;
-    ctx.fillText(`Ronde ${state.wave}  •  ${state.catches} kunang ditangkap  •  Terbaik ${Math.max(best, state.score)}`, FIELD.width / 2, py + 236);
+    ctx.fillText(`Ronde ${state.wave}  •  ${state.catches} kunang  •  ${state.stars} bintang  •  Terbaik ${Math.max(best, state.score)}`, FIELD.width / 2, py + 236);
     ctx.fillStyle = '#ff9aa8';
     ctx.font = `600 18px ${FONT}`;
     ctx.fillText(state.lastCause || 'Lampionmu padam di pasar malam.', FIELD.width / 2, py + 272);
@@ -439,6 +563,7 @@ export function createRenderer(canvas) {
       drawSky(time);
       drawStringLights(time);
       drawMarket();
+      drawWind(state, time);
       const player = state.player;
       for (const ghost of player.trail) {
         ctx.globalAlpha = ghost.life * 1.6;
@@ -447,10 +572,28 @@ export function createRenderer(canvas) {
       ctx.globalAlpha = 1;
       for (const item of state.items) {
         if (item.kind === KIND_BAT) drawBat(item, time);
+        else if (item.kind === KIND_STAR) drawStar(item, time);
+        else if (item.kind === KIND_PELITA) drawPelita(item, time);
         else drawFirefly(item, time);
       }
       const blinkOff = player.invulnerable > 0 && Math.floor(time * 12) % 2 === 0;
       if (!blinkOff) drawLantern(player.x, player.y, player.width, player.height, time, 1);
+      // The magnet's pull and the shield show as rings on the lantern itself.
+      if (state.magnet > 0) {
+        ctx.strokeStyle = 'rgba(255, 217, 77, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(player.x + player.width / 2, player.y + player.height / 2, STAR.magnetRadius * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (state.shield > 0) {
+        ctx.strokeStyle = 'rgba(122, 224, 195, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(player.x + player.width / 2, player.y + player.height / 2, 62, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawParticles(state);
       drawPopups(state);
       drawBanner(state);
       drawHud(state, best);
